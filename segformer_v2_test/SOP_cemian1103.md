@@ -202,6 +202,80 @@ C# vs C++ mask 差异：11273 像素 / 26 张图（ref_pairs=37）。
 > `SegTest.exe` 与 `seg_infer.exe` 的 mask 应逐像素一致；若仍有差异，先检查
 > `src/` 与 `segformer_dll/` 两份推理代码是否同步。
 
+### 5.3 效果图可视化（`predict_vis.py`）
+
+脚本：`F:\segworkspace\segformer_v2_test\scripts\predict_vis.py`
+
+复用 `scripts/pipeline/sweep_eval.py` 的 `predict()`（滑窗 640 / stride 448 / fp16 / noTTA），
+**只做前向 + 落图**，不改变训练与评估口径；调用它不会影响 `eval_full.py`、`score_masks.py` 的统计结果。
+
+#### 三种输入源（`--val` / `--image` / `--images-dir` 三选一，互斥校验）
+
+```bat
+:: 1) 验证集（默认模式，读 config 里的 val_full_txt，图 + GT 成对）
+python F:\segworkspace\segformer_v2_test\scripts\predict_vis.py --config config_sw_s4.yaml --run sw_s4
+python F:\segworkspace\segformer_v2_test\scripts\predict_vis.py --config config_sw_s4.yaml --run sw_s4 --limit 5
+
+:: 2) 单张图片（测试新图，可不给 --config）
+python F:\segworkspace\segformer_v2_test\scripts\predict_vis.py --model runs_strat\sw_s4\best --image F:\test\a.jpg --out-dir F:\test\out
+python F:\segworkspace\segformer_v2_test\scripts\predict_vis.py --model runs_strat\sw_s4\best --image a.jpg --gt a_mask.png --out-dir D:\out
+
+:: 3) 任意目录（现场批，无 GT）
+python F:\segworkspace\segformer_v2_test\scripts\predict_vis.py --model runs_strat\sw_s4\best --images-dir D:\batch --glob "*.jpg"
+python F:\segworkspace\segformer_v2_test\scripts\predict_vis.py --model runs_strat\sw_s4\best --images-dir D:\batch --glob "*.jpg" --gt-dir D:\gt --recursive
+```
+
+#### 参数说明
+
+| 参数 | 默认 | 含义 |
+|---|---|---|
+| `--val` | 开（默认模式） | 读 `cfg['val_full_txt']`，图 + GT 成对，行为与历史版本一致 |
+| `--image PATH` | 无 | 单张图片测试；配 `--gt` 可选 GT |
+| `--images-dir PATH` | 无 | 指定目录批量测试；配 `--glob` / `--recursive` / `--gt-dir` |
+| `--glob PAT` | `*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff` | 目录模式过滤，分号分隔；内部按图片扩展名二次过滤，不会误收 `.json` |
+| `--recursive` | 关 | 目录模式递归子目录 |
+| `--gt PATH` | 无 | 单张模式的 GT 掩码（PIL 取索引，调色板 PNG 安全） |
+| `--gt-dir PATH` | 无 | 目录模式的 GT 掩码目录，按 `<stem>.png` 匹配，找不到即按无 GT 处理 |
+| `--config PATH` | 无 | 配置 yaml，**仅 `--val` 模式必需**；给了它就按 `<out_dir>/<run>/best` 找模型 |
+| `--run NAME` | `sw_s4` | run 名，与 `--config` 搭配决定模型路径与默认输出目录 |
+| `--model PATH` | 无 | 直接指定模型目录（含 `config.json` + 权重），给了就不必传 `--config` |
+| `--out-dir PATH` | 见下 | 显式输出目录。不填时：val 模式 → `<out_dir>/<run>/vis`；单张/目录模式 → `<源目录>/vis_pred` |
+| `--limit N` | 0（全部） | 只处理前 N 张，三种模式均生效 |
+| `--alpha F` | 0.45 | 缺陷染色透明度 |
+| `--max-side N` | 1000 | 三联图**每格**最长边（只影响输出尺寸，不影响推理分辨率） |
+| `--vis-max-side N` | 0（原尺寸） | 叠加图 `_vis.png` 最长边；原尺寸约 9 MB/张，压到 1600 约 1.5 MB/张 |
+| `--no-tri` | 关 | 不生成三联图，只出叠加图与索引掩码 |
+
+#### 产物（默认目录 `runs_strat/sw_s4/vis/`）
+
+| 文件 | 内容 |
+|---|---|
+| `mask/<stem>.png` | 0/1/2 单通道索引掩码，可直接喂 `score_masks.py` 做部署链路比对 |
+| `<stem>_vis.png` | 原图 + 缺陷染色：**silie 红 / fanzhe 蓝 / 背景不染色 + 2 px 描边** |
+| `<stem>_tri.png` | 三联图：原图 ｜ GT ｜ 预测（后两格底图压暗到 35% 再染色，便于肉眼找差异） |
+| `summary.json` | 汇总：参数回显 + `n_processed/n_failed/n_gt` + 指标；**有 GT 与无 GT 都落盘** |
+
+- **无 GT 时仍出三联图**，中间面板是深灰占位块 + `无GT（未提供标注）`。
+- 有 GT：汇总含 `iou{bg,silie,fanzhe}`、`mIoU`、`gt_pixels`；无 GT：只有预测侧缺陷像素统计
+  （有缺陷图数 / 缺陷像素合计 / 分类像素 / 单图均值·最大值 / 耗时）。
+- 扩展名非 ASCII 的路径用 `np.fromfile + cv2.imdecode` 读、`cv2.imencode + tofile` 写，
+  **中文路径不会读不出**。
+
+#### 实测（本机 A4000，`runs_strat/sw_s4/best`）
+
+| 用例 | 结果 |
+|---|---|
+| val 前 3 张 | `bg 0.9862 / fanzhe 0.8962 / mIoU 0.6274`，与升级前逐位一致 |
+| val 全量 96 张（3001×2601） | `bg 0.9833 / fanzhe 0.6792 / silie 0 / mIoU 0.5541`，带缺陷 81 张，平均 1434 ms/图（p90 1446 ms） |
+| 单张无 GT | 三联图正常，中间占位文字正确，`summary.json` 无 `iou` 字段 |
+| 目录 + `--gt-dir` | `bg 0.9759 / fanzhe 0.9443 / mIoU 0.6401（GT 覆盖 1 张）` |
+
+体积参考：全量 96 张 → `_vis.png` 747 MB + `_tri.png` 230 MB + `mask/` 1.6 MB ≈ 978 MB；
+长期跑新批次建议加 `--vis-max-side 1600`。
+
+> 注意：**无 GT 模式只出假阳像素，无法判断漏检**；要算 IoU 必须配 `--gt`/`--gt-dir`。
+> `--max-side` 只缩输出图，不缩推理；超大图（8K）耗时按像素线性增长。
+
 ---
 
 ## 6. 导出与部署

@@ -24,9 +24,15 @@ def rasterize(objects, W, H):
         if not seg: continue
         poly = np.array(seg, dtype=np.int32)
         area = float(o.get('area', cv2.contourArea(poly)))
-        items.append((area, CAT2ID[cat], poly))
-    items.sort(key=lambda x: x[0])
-    for area, cid, poly in items:
+        layer = o.get('layer')                      # ISAT 图层序：越大越靠上
+        try:
+            layer = float(layer) if layer is not None else 0.0
+        except (TypeError, ValueError):
+            layer = 0.0                             # 脏值/缺省当第 0 层
+        items.append((layer, area, CAT2ID[cat], poly))
+    # layer 升序（后画的在上），同层内面积降序（大块先铺、小块后压）
+    items.sort(key=lambda x: (x[0], -x[1]))
+    for layer, area, cid, poly in items:
         cv2.fillPoly(mask, [poly], cid)
     return mask
 
