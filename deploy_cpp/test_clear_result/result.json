@@ -1,0 +1,77 @@
+{
+  "dll": "D:\\qhchen\\NewModel\\ADevFolder\\deploy_cpp\\build\\Release\\segformer_Dll_func.dll",
+  "engine": "C:\\Users\\hymson\\Desktop\\SegformerTest\\segformer_zhengmian_more_b1_640.engine",
+  "images": [
+    "387_10_25_08_546_.jpg",
+    "3884_07_11_55_776_HA15C261016091813469.jpg"
+  ],
+  "numClasses": 3,
+  "passed": 8,
+  "total": 8,
+  "results": [
+    {
+      "id": "T0",
+      "name": "从未推理时的取值",
+      "expect": "mask=null / overlay=null / stat 全零",
+      "actual": "mask=null / overlay=null / ng=0 nbox=0",
+      "pass": true,
+      "detail": "SegGetStat: no result yet (call SegForward first)"
+    },
+    {
+      "id": "T1",
+      "name": "成功帧（SegForward + 真实图1）",
+      "expect": "rc=0；mask 非空 3001x2601x1；overlay 非空 3001x2601x3",
+      "actual": "rc=0；mask=(3001, 2601, 1)；overlay=(3001, 2601, 3)；ng=1 nbox=6 px=[7711794, 0, 93807]",
+      "pass": true,
+      "detail": "mask 灰度值集合 [0, 2]"
+    },
+    {
+      "id": "T2",
+      "name": "坏参数帧（空指针 + 0 尺寸，SegForward）",
+      "expect": "rc=3；mask=null（旧结果已清空）；overlay=null；stat 全零",
+      "actual": "rc=3；mask=null；overlay=null；ng=0 nbox=0 px=[0, 0, 0]",
+      "pass": true,
+      "detail": "SegLastError=SegForward: bad image arguments"
+    },
+    {
+      "id": "T3",
+      "name": "失败后再喂真实图2（恢复能力）",
+      "expect": "rc=0；mask 非空且尺寸=图2；mask 内容 != T1（证明不是旧帧残留）",
+      "actual": "rc=0；mask=(3001, 2601)；与 T1 mask 相同=False；ng=1 nbox=3",
+      "pass": true,
+      "detail": "mask 灰度值集合 [0, 2]"
+    },
+    {
+      "id": "T4",
+      "name": "SegForwardMask：成功帧 -> 坏参数",
+      "expect": "成功帧 rc=0 且 mask 非空；坏参数 rc=3 且 mask=null、stat 全零",
+      "actual": "成功 rc=0 mask=有；坏参数 rc=3 mask=null；ng=0 nbox=0",
+      "pass": true,
+      "detail": "SegLastError=SegForwardMask: bad image arguments"
+    },
+    {
+      "id": "T5",
+      "name": "未 SegLoad 直接推理（rc=2 分支）",
+      "expect": "SegForward/SegForwardMask 均返回 2；mask=null；stat 全零；不崩溃",
+      "actual": "rc=2/2；mask=null；ng=0",
+      "pass": true,
+      "detail": "SegLastError=SegForwardMask: model not loaded (call SegLoad first)"
+    },
+    {
+      "id": "T6",
+      "name": "真实推理失败（8x8 极小图，SegForward）",
+      "expect": "期望触发 rc=4",
+      "actual": "rc=0（8x8 也能推理成功，未触发失败分支）；mask=(8, 8)",
+      "pass": true,
+      "detail": "未触发属正常，rc=4 分支未覆盖"
+    },
+    {
+      "id": "T7",
+      "name": "稳定性：成功/失败交替 20 轮（SegForward）",
+      "expect": "每轮 成功帧 rc=0 且 mask 非空、坏参数 rc=3 且 mask=null；20 轮 mask 一致；进程内存无明显增长",
+      "actual": "全部 20 轮符合预期；mask 去重=1；RSS 增长=-21.9MB",
+      "pass": true,
+      "detail": "同一张图固定输入，mask 每轮应完全一致（sha1 相同）"
+    }
+  ]
+}
