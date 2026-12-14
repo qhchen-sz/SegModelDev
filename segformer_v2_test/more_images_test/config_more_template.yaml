@@ -1,0 +1,91 @@
+# ============================================================================
+#  加图轮配置模板 —— 「新增一批现场图片 + 重新训练」专用
+#
+#  用法：复制成 config_sw_s4_<round>.yaml，把 <...> 全部替换成真实路径，
+#        再把 round_tag 改成这一轮的标记（如 more3），然后按 SOP 执行。
+#        下面出现的 more3 / more2 只是示例，按实际轮次替换即可。
+#
+#  与基础 config_sw_s4.yaml 的区别：
+#    * 多了 new_images_dirs / image_dirs / val_groups / val_parity_refs；
+#    * 多了 bg_keep_ratio_negative / bg_keep_ratio_val（过杀抑制）；
+#    * train_list / val_list 指向"本轮"列表，prev_* 指向上轮列表。
+# ============================================================================
+
+project_root: D:/path/to/dataset_root
+round_tag: more3
+
+# ---------------- 本轮新增数据 ----------------
+new_images_dirs:                       # 本轮新拍的图片目录，可写多个
+- D:/path/to/dataset_root/images_more3
+
+# ---------------- 目录 ----------------
+labels_dir: D:/path/to/dataset_root/labels
+logs_dir: D:/path/to/dataset_root/logs
+image_dirs:                            # 数据集"全量"图片目录，校验全覆盖用
+- D:/path/to/dataset_root/images
+- D:/path/to/dataset_root/images_more
+- D:/path/to/dataset_root/images_more2
+- D:/path/to/dataset_root/images_more3
+
+# ---------------- 划分 ----------------
+prev_train_list: D:/path/to/dataset_root/train_strat_more2.txt   # 上一轮；首轮留空
+prev_val_list: D:/path/to/dataset_root/val_strat_more2.txt       # 上一轮；首轮留空
+train_list: D:/path/to/dataset_root/train_strat_more3.txt        # 本轮输出
+val_list: D:/path/to/dataset_root/val_strat_more3.txt            # 本轮输出
+split:
+  seed: 42
+  val_ratio: 0.2
+  min_group: 5
+
+# -------- 验证集分段（每个值都是"本轮 val 的子集"，else 归入 new）--------
+# 目的：能分别回答"新数据提升了自己"和"有没有伤到旧场景"
+val_groups:
+  old: D:/path/to/dataset_root/val_strat_more2_old.txt
+  more: D:/path/to/dataset_root/val_strat_more2_more.txt
+
+# ---------------- 切块 ----------------
+dataset_dir: D:/path/to/dataset_root/dataset_strat_more3
+val_full_txt: D:/path/to/dataset_root/dataset_strat_more3/val_full.txt
+tile_size: 640
+stride: 512
+bg_keep_ratio: 0.30              # 正样本图里的纯背景 tile 保留概率
+bg_keep_ratio_negative: 1.0      # 负样本图里的背景 tile 全保留（压过杀的关键）
+bg_keep_ratio_val: 0.12          # val 侧背景保留概率（与历史口径一致）
+clean_output: true
+silie_crops_dir: D:/path/to/dataset_root/silie_crops_more3
+
+# ---------------- 校验（可选）：与历史数据集逐像素比对 val mask ----------------
+val_parity_refs:
+  old: D:/path/to/dataset_root/dataset_strat/val_full
+  more: D:/path/to/dataset_root/dataset_strat_more/val_full
+
+# ---------------- 训练（除数据外不要改超参）----------------
+out_dir: D:/path/to/dataset_root/runs_strat
+num_classes: 3
+id2label:
+  0: background
+  1: silie
+  2: fanzhe
+loss_focal: 1.0
+loss_dice: 1.0
+loss_lovasz: 1.0
+focal_gamma: 2.0
+focal_alpha:
+- 0.8
+- 2.0
+- 1.0
+copy_paste_prob: 0.5
+model_ckpt: D:/path/to/segformer_baseline/models/segformer-b1-ade
+epochs: 5000
+patience: 100
+batch_size: 16
+lr: 6.0e-05
+weight_decay: 0.01
+num_workers: 4
+seed: 42
+resume: true
+infer_stride: 320
+tta: true
+
+# ---------------- 导出（可选）----------------
+export_dir: D:/path/to/dataset_root/export_more3
