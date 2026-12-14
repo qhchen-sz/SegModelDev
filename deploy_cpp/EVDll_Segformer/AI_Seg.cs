@@ -234,11 +234,14 @@ namespace EVDll_Segformer
             return true;
         }
 
-        /// <summary>取最近一次推理的纯语义图：单通道，像素值 0..NumClasses-1（0=背景）。</summary>
+        /// <summary>
+        /// 取最近一次推理的纯语义图：单通道，像素值 0..NumClasses-1（0=背景）。
+        /// 没有有效结果（从未成功 Run/RunMask，或最近一次推理失败）时返回 null。
+        /// </summary>
         public Bitmap GetMask()
         {
             if (_handle == IntPtr.Zero) throw new InvalidOperationException("模型未打开，请先 Init");
-            return FetchImage(true);
+            return FetchImage(true, true);
         }
 
         /// <summary>引擎类别数（SegLoad 后可用）：px/ncomp 数组的长度即此值。</summary>
@@ -350,13 +353,19 @@ namespace EVDll_Segformer
             }
         }
 
-        private Bitmap FetchImage(bool wantMask)
+        // nullIfNoResult：没有有效结果（从未成功推理，或最近一次推理失败）时返回 null
+        // 而非抛异常。GetMask 用它；Run 内部取叠加图仍抛异常（成功后取不到图属于内部错误）。
+        private Bitmap FetchImage(bool wantMask, bool nullIfNoResult = false)
         {
             int w = 0, h = 0, step = 0, ch = 0;
             IntPtr ptr = wantMask
                 ? Native.SegGetMask(ref w, ref h, ref step, ref ch, _handle)
                 : Native.SegGetOverlay(ref w, ref h, ref step, ref ch, _handle);
-            if (ptr == IntPtr.Zero) throw new InvalidOperationException("取结果图失败：" + LastError());
+            if (ptr == IntPtr.Zero)
+            {
+                if (nullIfNoResult) return null;
+                throw new InvalidOperationException("取结果图失败：" + LastError());
+            }
 
             try
             {
@@ -548,6 +557,7 @@ namespace EVDll_Segformer
             }
         }
 
+        /// <summary>取最近一次推理的掩膜；模型未打开或无有效结果时返回 null。</summary>
         public static Bitmap GetMask()
         {
             return _model == null ? null : _model.GetMask();

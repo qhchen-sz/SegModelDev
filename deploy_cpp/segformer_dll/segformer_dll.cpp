@@ -131,6 +131,16 @@ void computeStat(Handle* h) {
     }
 }
 
+// 本次 Forward 没有产出有效结果时作废上一帧：释放三类结果缓冲并让统计失效，
+// 之后 SegGetOverlay / SegGetMask 返回 nullptr（no result yet），SegGetStat 返回空统计。
+// 必须传非空 handle——空句柄分支（返回 1）没有对象可清。
+void clearResult(Handle* h) {
+    h->statValid = false;
+    h->lastInput.release();
+    h->lastLabels.release();
+    h->lastOverlay.release();
+}
+
 // 把 cv::Mat 拷成调用方负责释放的裸缓冲
 const char* copyOut(const cv::Mat& m, int& width, int& height, int& step, int& channels) {
     width = m.cols;
@@ -231,10 +241,12 @@ int SegForward(unsigned char* bgrData, int width, int height, int stride, void* 
         return 1;
     }
     if (!h->loaded) {
+        clearResult(h);
         setError("SegForward: model not loaded (call SegLoad first)");
         return 2;
     }
     if (!bgrData || width <= 0 || height <= 0 || stride <= 0) {
+        clearResult(h);
         setError("SegForward: bad image arguments");
         return 3;
     }
@@ -244,10 +256,12 @@ int SegForward(unsigned char* bgrData, int width, int height, int stride, void* 
         src.copyTo(h->lastInput);
         std::string err;
         if (!h->pipe.inferImage(h->lastInput, h->lastLabels, err)) {
+            clearResult(h);
             setError("SegForward: " + err);
             return 4;
         }
     } catch (const std::exception& e) {
+        clearResult(h);
         setError(std::string("SegForward: ") + e.what());
         return 5;
     }
@@ -265,10 +279,12 @@ int SegForwardMask(unsigned char* bgrData, int width, int height, int stride, vo
         return 1;
     }
     if (!h->loaded) {
+        clearResult(h);
         setError("SegForwardMask: model not loaded (call SegLoad first)");
         return 2;
     }
     if (!bgrData || width <= 0 || height <= 0 || stride <= 0) {
+        clearResult(h);
         setError("SegForwardMask: bad image arguments");
         return 3;
     }
@@ -278,10 +294,12 @@ int SegForwardMask(unsigned char* bgrData, int width, int height, int stride, vo
         const cv::Mat src(height, width, CV_8UC3, bgrData, static_cast<std::size_t>(stride));
         std::string err;
         if (!h->pipe.inferImage(src, h->lastLabels, err)) {
+            clearResult(h);
             setError("SegForwardMask: " + err);
             return 4;
         }
     } catch (const std::exception& e) {
+        clearResult(h);
         setError(std::string("SegForwardMask: ") + e.what());
         return 5;
     }

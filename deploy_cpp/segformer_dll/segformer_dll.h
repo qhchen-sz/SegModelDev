@@ -51,17 +51,22 @@ SEG_API bool  SegSetConfidenceThreshold(void* model, float threshold);
 
 // 整图滑窗推理。bgrData 为 BGR/24bpp/带 stride 的原始像素。
 // 返回 0 表示成功，非 0 失败（原因见 SegLastError）。
+// 失败时会作废上一帧的结果：此后 SegGetOverlay / SegGetMask 返回 nullptr，
+// SegGetStat 返回空统计（ng=0, nbox=0），不会返回旧帧数据。
 SEG_API int   SegForward(unsigned char* bgrData, int width, int height, int stride, void* model);
 
 // 同 SegForward，但只做推理，不保存原图、不生成叠加图。调用方只需要 mask / 统计时用它，
 // 每帧可省掉一次原图拷贝和一次叠加图生成（约 23MB 级）。
-// 注意：与 50 系列行为保持一致——不主动清空上一帧的 lastInput。
+// 注意：成功时与 50 系列行为保持一致——不主动清空上一帧的 lastInput；
+// 失败时与 SegForward 相同，作废上一帧的全部结果。
 SEG_API int   SegForwardMask(unsigned char* bgrData, int width, int height, int stride, void* model);
 
 // ---- 取结果图（调用方负责 SegFreeImage）--------------------------------
-// 叠加图：原图上把缺陷区域上色（与 seg_infer.exe --eval 输出同一实现）
+// 叠加图：原图上把缺陷区域上色（与 seg_infer.exe --eval 输出同一实现）。
+// 没有有效结果（从未成功 Forward，或最近一次 Forward 失败）时返回 nullptr。
 SEG_API const char* SegGetOverlay(int& width, int& height, int& step, int& channels, void* model);
-// 纯语义图：单通道，像素值 0..numClasses-1（0=背景）
+// 纯语义图：单通道，像素值 0..numClasses-1（0=背景）。
+// 没有有效结果（从未成功 Forward，或最近一次 Forward 失败）时返回 nullptr。
 SEG_API const char* SegGetMask(int& width, int& height, int& step, int& channels, void* model);
 SEG_API void SegFreeImage(const char* imageData);
 
@@ -70,7 +75,8 @@ SEG_API void SegFreeImage(const char* imageData);
 // 用于让调用方按实际长度分配下面 SegGetStat 的 px / ncomp 数组。
 SEG_API int SegGetNumClasses(void* model);
 
-// 对最近一次 SegForward 的结果做连通域统计（按需计算并缓存，不调用就没有开销）。
+// 对最近一次成功 SegForward 的结果做连通域统计（按需计算并缓存，不调用就没有开销）。
+// 没有有效结果（从未成功 Forward，或最近一次 Forward 失败）时 stat 与 px / ncomp 全部清零。
 // 不做任何最小面积过滤，小连通域原样报出，过滤交给调用方。
 // px / ncomp 由调用方分配并通过 pxCap / ncompCap 传容量，实际填充 min(cap, 类别数) 项；
 // 传 nullptr 则只取定长部分。按类别的统计不进 SegStat 结构体，类别数变化不影响 ABI
